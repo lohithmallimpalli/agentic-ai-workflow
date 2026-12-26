@@ -141,6 +141,7 @@ class EvalTestCase(BaseModel):
     expected_tools: list[str] = Field(default_factory=list)
     min_tool_calls: int = 0
     required_keywords: list[str] = Field(default_factory=list)
+    required_evidence_groups: list[list[str]] = Field(default_factory=list)
     forbidden_keywords: list[str] = Field(default_factory=list)
     expected_numeric_values: list[float] = Field(default_factory=list)
     numeric_tolerance: float = 0.05

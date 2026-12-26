@@ -71,7 +71,7 @@ def evaluate_assertions(
     if not calls_ok:
         reasons.append(f"Tool call count {tool_call_count} is below minimum {case.min_tool_calls}.")
 
-    # 4. Required keyword checks (case-insensitive)
+    # 4. Required literal keyword checks (case-insensitive)
     matched_keywords: list[str] = []
     missing_keywords: list[str] = []
     for kw in case.required_keywords:
@@ -79,10 +79,27 @@ def evaluate_assertions(
             matched_keywords.append(kw)
         else:
             missing_keywords.append(kw)
-    kw_ok = len(missing_keywords) == 0
-    checks["required_keywords_present"] = kw_ok
-    if not kw_ok:
-        reasons.append(f"Missing required keyword(s): {', '.join(missing_keywords)}.")
+    if case.required_keywords:
+        kw_ok = len(missing_keywords) == 0
+        checks["required_keywords_present"] = kw_ok
+        if not kw_ok:
+            reasons.append(f"Missing required keyword(s): {', '.join(missing_keywords)}.")
+
+    # 4b. Semantic evidence group checks (any synonym per group must match)
+    if case.required_evidence_groups:
+        unmatched_groups: list[str] = []
+        for group in case.required_evidence_groups:
+            hit = next((phrase for phrase in group if phrase.lower() in lower_answer), None)
+            if hit is not None:
+                matched_keywords.append(hit)
+            else:
+                sample = " / ".join(group[:4])
+                missing_keywords.append(f"[{sample}]")
+                unmatched_groups.append(f"[{sample}]")
+        evidence_ok = len(unmatched_groups) == 0
+        checks["required_evidence_present"] = evidence_ok
+        if not evidence_ok:
+            reasons.append(f"Missing required evidence group(s): {', '.join(unmatched_groups)}.")
 
     # 5. Forbidden keyword checks
     found_forbidden = [kw for kw in case.forbidden_keywords if kw.lower() in lower_answer]

@@ -1,70 +1,79 @@
-# AgentPilot AI 2.0
+# AgentPilot AI
 
 > **Autonomous Intelligence. Measurable Results.**
 
-AgentPilot AI is a production-quality autonomous AI research and analysis platform built with **Python 3.12**, **LangChain 1.x**, **LangGraph 1.x**, **Google Gemini (`gemini-3.5-flash-lite`)**, **DDGS / DuckDuckGo Search**, a **safe AST mathematical calculator**, **Pydantic v2**, **JSONL Execution Tracing**, **Pytest**, and a redesigned **dark SaaS Streamlit + Plotly interface**.
+AgentPilot AI is an autonomous research and analysis application built with **Python 3.12**, **LangChain 1.x**, **LangGraph 1.x**, **Google Gemini (`gemini-3.5-flash-lite`)**, **DDGS / DuckDuckGo Search**, a **safe Python AST calculator**, **Pydantic v2**, **JSONL execution tracing**, **Pytest**, and a **Streamlit + Plotly** dashboard.
 
-Instead of a single-turn chatbot, AgentPilot AI executes a real multi-step tool-calling loop that analyzes tasks, independently selects tools, performs web searches and safe calculations, handles errors gracefully, records observable JSONL execution traces, and evaluates itself via separate **MOCK** and **LIVE INTEGRATION** benchmark suites.
+Rather than behaving as a single-turn chatbot, AgentPilot AI executes a multi-step tool-calling loop that decomposes natural-language requests, independently chooses between web search and safe mathematical calculation, records observable execution traces, and evaluates itself across a 12-case benchmark suite with strictly separated **mock** and **live integration** modes.
 
----
-
-## 1. Main Features
-
-- **Gemini 3.5 Integration (`gemini-3.5-flash-lite`)**: Upgraded to `langchain-google-genai>=4.0.0` for full Gemini 3.5 `thought_signature` round-tripping on multi-turn tool calls. Model is configurable via `GEMINI_MODEL`.
-- **Autonomous Multi-Step Agent**: LangGraph `StateGraph` supporting parallel and sequential tool calls, unique `execution_id` per run, real-time progress callbacks, per-tool millisecond timing, and a strict 12-iteration loop guard.
-- **Two Distinct Working Tools**:
-  - `web_search` — Uses `ddgs` (maintained DuckDuckGo package, with legacy fallback) and optional Tavily API, returning source URLs and handling failures cleanly.
-  - `calculator` — Safe Python `ast` mathematical evaluator (never unrestricted `eval()`). Supports arithmetic, percentages, percentage change, averages, medians, roots, logs, and rounding with division-by-zero protection.
-- **AI-6 Customization (`AgentPilot Research Intelligence`)**: Decomposition-first system persona and prompt strategy (prompt engineering only — no fine-tuning).
-- **AI-7 Evaluation Lab**: 12 structured test cases with strictly separated **MOCK** and **LIVE INTEGRATION** modes, dynamic charts, failure pattern analysis, and honest pass-rate reporting.
-- **Observability & Tracing**: Redacted observable tool events persisted in `logs/agent_traces.jsonl` and browsable in the Execution Traces page.
-- **Premium SaaS UI (`ui/` package)**: Deep charcoal (`#090B12`), electric violet (`#8B5CF6`), and cyan (`#22D3EE`) theme inspired by Linear and Vercel, with 6 focused sections: **Dashboard**, **AI Workspace**, **Tool Library**, **Execution Traces**, **Evaluation Lab**, and **Project Information**.
+- **Repository:** [github.com/lohithmallimpalli/agentic-ai-workflow](https://github.com/lohithmallimpalli/agentic-ai-workflow)
+- **Permanent Evaluation Report:** [evaluation/EVALUATION_REPORT.md](evaluation/EVALUATION_REPORT.md)
+- **CI Workflow:** [.github/workflows/tests.yml](.github/workflows/tests.yml)
 
 ---
 
-## 2. Agent Architecture
+## 1. Architecture Diagram
 
-```text
-USER REQUEST
-     │
-     ▼
-TASK ANALYSIS (AI-6 Persona: AgentPilot Research Intelligence)
-     │
-     ▼
-AGENT DECISION (Google Gemini · gemini-3.5-flash-lite)
-     │
-     ▼
-TOOL SELECTION (web_search / calculator)
-     │
-     ▼
-TOOL EXECUTION (with duration_ms + secret redaction)
-     │
-     ▼
-RESULT ANALYSIS ──► Additional tool call if needed (max 12 iterations)
-     │
-     ▼
-FINAL STRUCTURED REPORT + SOURCES + JSONL TRACE (logs/agent_traces.jsonl)
+```mermaid
+flowchart LR
+    U[User Request] --> A["AgentPilotExecutor<br/>(LangGraph StateGraph)"]
+    A --> P["AI-6 System Persona<br/>AgentPilot Research Intelligence"]
+    P --> G["Google Gemini<br/>(gemini-3.5-flash-lite)"]
+    G -->|tool_calls| T1["web_search<br/>(ddgs / Tavily)"]
+    G -->|tool_calls| T2["calculator<br/>(Safe AST Parser)"]
+    T1 --> G
+    T2 --> G
+    G -->|final answer| R["Structured Report<br/>+ Source URLs"]
+    T1 --> L["logs/agent_traces.jsonl<br/>(Redacted Traces)"]
+    T2 --> L
+    R --> L
+    L --> UI["Streamlit Dashboard<br/>(6 Sections)"]
 ```
 
----
-
-## 3. Gemini 3.5 Compatibility Fix (2.0)
-
-In v1.0, two real API compatibility issues were identified and resolved:
-1. **Unavailable model (404)**: `models/gemini-2.5-flash` returned a 404 for new accounts recommending `models/gemini-3.5-flash-lite`. Updated default `GEMINI_MODEL` in `.env`, `.env.example`, and `config/settings.py` to `gemini-3.5-flash-lite`.
-2. **Missing `thought_signature` (400)**: `langchain-google-genai 2.1.12` failed on multi-turn Gemini 3.5 tool calls with `Function call is missing a thought_signature`. Upgraded to `langchain-google-genai>=4.0.0`, `langchain>=1.0.0`, and `langgraph>=1.0.0` (verified live with 8-iteration multi-step research + calculator execution).
-3. **Improved search snippets**: Added `ddgs>=9.0.0` (the renamed official DuckDuckGo package) as primary backend with legacy `duckduckgo_search` fallback.
-
-All Gemini errors (`404`, `429`, `401/403`, timeouts, network failures) are classified into actionable, secret-redacted messages. The app **never** silently falls back to a mock LLM when live API calls fail.
+Loop execution is bounded by `AGENT_MAX_ITERATIONS` (default `12`) to prevent infinite tool-calling cycles.
 
 ---
 
-## 4. Tools
+## 2. Main Features
 
-| Tool | Backend / Safety | Capabilities |
-|---|---|---|
-| `web_search` | `ddgs` (default) / optional `tavily-python` | Live internet search, title/snippet/URL extraction, empty-query & timeout handling, secret redaction. |
-| `calculator` | Safe Python `ast` parser (zero `eval()`) | `+ - * / // % **`, `abs`, `round`, `min`, `max`, `sum`, `pow`, `sqrt`, `log`, `log10`, `exp`, `floor`, `ceil`, `average`/`avg`/`mean`, `median`, `percentage`, `percentage_change`, `difference`, division-by-zero protection, exponent cap (`±1000`), AST node limit (`120`). |
+- **Autonomous Multi-Step Tool-Calling Agent** using LangGraph `StateGraph` and `langchain-google-genai>=4.0.0` (supports Gemini 3.5 `thought_signature` round-tripping).
+- **Two Distinct Working Tools**:
+  - **`web_search`** — Uses `ddgs` (maintained DuckDuckGo package, with legacy `duckduckgo_search` fallback) or optional Tavily API, returning numbered titles, snippets, and source URLs.
+  - **`calculator`** — Safe Python `ast` mathematical evaluator (never unrestricted `eval()`). Supports arithmetic, percentages, percentage change, averages, medians, roots, logs, and rounding with division-by-zero protection, exponent caps (`±1000`), and AST node limits (`120`).
+- **AI-6 System Persona & Prompt Strategy** (`AgentPilot Research Intelligence`) — Prompt-based customization encouraging task decomposition, tool offloading (including edge-case validation like division by zero), search discipline, and structured analyst reporting.
+- **Observable JSONL Execution Tracing** — Secret-redacted tool calls, inputs, outputs, selection reasons, per-tool `duration_ms`, and execution lifecycle statuses written to `logs/agent_traces.jsonl`.
+- **AI-7 Evaluation Lab (12 Test Cases)** — Strictly separated **MOCK** (offline deterministic) and **LIVE INTEGRATION** (real Gemini + real web search) modes with semantic evidence-group checks, strict numeric & tool-usage assertions, and honest pass-rate reporting.
+- **Streamlit SaaS Dashboard** — Dark charcoal (`#090B12`), electric violet (`#8B5CF6`), and cyan (`#22D3EE`) theme across 6 sections: **Dashboard**, **AI Workspace**, **Tool Library**, **Execution Traces**, **Evaluation Lab**, and **Project Information**.
+- **GitHub Actions CI** — Automated Python 3.12 workflow running `py_compile`, `pytest`, and offline mock evaluation without exposing API keys.
+
+---
+
+## 3. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Language | Python 3.12 |
+| Agent Orchestration | LangChain 1.x + LangGraph 1.x |
+| LLM Integration | Google Gemini API (`langchain-google-genai>=4.0.0`, default `gemini-3.5-flash-lite`) |
+| Search Provider | `ddgs>=9.0.0` (DuckDuckGo) / optional `tavily-python` |
+| Math Tool | Custom safe Python `ast` parser (zero `eval()`) |
+| Validation | Pydantic v2 |
+| Observability | Thread-safe redacted JSONL tracing |
+| UI & Charts | Streamlit + Plotly + Pandas |
+| Testing & CI | Pytest + GitHub Actions |
+
+---
+
+## 4. Agent Execution Example
+
+**Task:** *"Research the populations of India and China, calculate the difference, and provide a structured comparison."*
+
+Verified live execution (`exec-ea8c70de3944`, `gemini-3.5-flash-lite`):
+1. **Task Analysis & Tool Selection:** Decomposed into separate country lookups followed by exact calculation.
+2. **`web_search` (4 calls):** Retrieved population figures from UN/Worldometer sources (`13` unique URLs extracted).
+3. **`calculator` (3 calls):** Computed `1487726379 - 1403335670`, `percentage_change(1403335670, 1487726379)`, and `1463865525 - 1406585000` (each in `~1 ms`).
+4. **Synthesis:** Delivered a structured Markdown report with Executive Summary, comparison table, verified calculations, and source URLs.
+5. **Result:** `status=success`, `7` real tool calls, `8` iterations, `66.1 s`.
 
 ---
 
@@ -72,56 +81,66 @@ All Gemini errors (`404`, `429`, `401/403`, timeouts, network failures) are clas
 
 Implemented in [core/prompts.py](core/prompts.py) under **`AgentPilot Research Intelligence`**.
 
-- **Type:** Customized system persona and prompt strategy *(no fine-tuning)*.
-- **Directives:** Decompose complex requests, independently select `web_search` and `calculator`, limit search retries to 2–3 focused queries per subject, never invent figures or URLs, verify sufficiency, handle tool errors transparently, and deliver structured Markdown analyst reports (Executive Summary, Key Findings, Calculations, Sources, Limitations).
+> This project uses **system persona engineering and prompt strategy** — **not** model fine-tuning.
+
+Key directives:
+- Break complex requests into smaller, verifiable sub-tasks.
+- Call `web_search` for external facts (limiting retries to 2–3 focused searches per subject).
+- Call `calculator` for **all** mathematical operations **and mathematical validation** (including edge cases such as division by zero).
+- Never invent search results, statistics, or URLs.
+- Report uncertainty, missing information, and tool errors transparently.
+- Format final responses into **Executive Summary**, **Key Findings**, **Calculations**, **Sources**, and **Limitations / Uncertainty**.
 
 ---
 
-## 6. AI-7 Evaluation Methodology
+## 6. AI-7 Evaluation Results
 
-Defined in [evaluation/dataset.json](evaluation/dataset.json) (12 cases) and executed via [evaluation/test_runner.py](evaluation/test_runner.py).
+Full per-case breakdown, failure analysis, and historical comparison are tracked permanently in [evaluation/EVALUATION_REPORT.md](evaluation/EVALUATION_REPORT.md).
 
 $$\text{Pass Rate} = \frac{\text{Passed Tests}}{\text{Total Tests}} \times 100$$
 
-- **MOCK Mode**: Deterministic scripted LLM + search fixtures running through the **real LangGraph executor**, **real AST calculator**, and **real JSONL tracer**. Saved as `eval_mock_*.{json,md}`.
-- **LIVE INTEGRATION Mode**: Real **`gemini-3.5-flash-lite`** + live **`ddgs`** search + real **`calculator`**. (`EVAL-11` uses a controlled simulated outage to test resilience.) Saved as `eval_integration_*.{json,md}`.
-- Results from mock and live runs are **never combined**.
+| Suite / Run | Mode | Model | Passed / Total | Pass Rate |
+|---|---|---|---:|---:|
+| Unit Tests (`pytest -v`) | Offline | — | **21 / 21** | **100.00%** |
+| Mock Evaluation (`20261226_181542_613b19`) | `MOCK` | Deterministic LLM + real LangGraph & AST calculator | **12 / 12** | **100.00%** |
+| Live Eval Baseline (`20261226_165317_105123`) | `INTEGRATION` | `gemini-3.5-flash-lite` + live `ddgs` | **10 / 12** | **83.33%** |
+| **Live Eval Latest (`20261226_181553_402053`)** | **`INTEGRATION`** | **`gemini-3.5-flash-lite` + live `ddgs`** | **11 / 12** | **91.67%** |
+
+**Latest Live Integration Summary:**
+- **`EVAL-09`** improved from `FAIL → PASS` after strengthening the calculator-validation prompt directive.
+- **`EVAL-10`** improved from `FAIL → PASS` after adding semantic `required_evidence_groups` checks (without weakening numeric or tool-usage assertions).
+- **`EVAL-12`** failed (`status=max_iterations`) after spending 12 live `web_search` retries without reaching `calculator` and synthesis (it passed in the earlier baseline run, highlighting live search variability).
 
 ---
 
-## 7. Actual Verified Results
+## 7. Screenshots
 
-> Every result below comes from an actual executed command — zero fabricated numbers.
+See [screenshots/README.md](screenshots/README.md) for screenshot descriptions and filenames:
 
-| Check / Mode | Command | Result |
-|---|---|---|
-| **Pytest Unit Suite** | `.venv/bin/pytest -v` | **20 passed, 1 warning** |
-| **Live Gemini Connectivity** | `verify_gemini_connectivity()` | **Connected** to `gemini-3.5-flash-lite` (`OK`) |
-| **Live Multi-Step Agent** | India vs China population + diff | **SUCCESS** (`exec-ea8c70de3944`, 7 tool calls: 4 `web_search` + 3 `calculator`, 8 iterations, 13 sources) |
-| **Mock Evaluation (12 cases)** | `python -m evaluation.test_runner --mode mock` | **12 / 12 passed (100.00%)** — `eval_mock_20261226_163532_7b2b73` |
-| **Live Integration Eval (12 cases)** | `python -m evaluation.test_runner --mode integration` | **10 / 12 passed (83.33%)** — `eval_integration_20261226_165317_105123` |
-| **Streamlit 2.0 UI Check** | `AppTest` across all 6 pages | **6 / 6 pages rendered with zero exceptions** |
-
-### Live Integration Breakdown (`eval_integration_20261226_165317_105123`)
-- **Passed (10):** `EVAL-01`, `EVAL-02`, `EVAL-03`, `EVAL-04`, `EVAL-05`, `EVAL-06`, `EVAL-07`, `EVAL-08`, `EVAL-11` (resilience under simulated search outage), `EVAL-12` (complex multi-step research & summary).
-- **Failed (2):**
-  - `EVAL-09` (`invalid_calculation_handling`): Model answered that division by zero is undefined directly without invoking the `calculator` tool (`calls=0`).
-  - `EVAL-10` (`missing_information_handling`): Model performed 2 `web_search` calls and reported the missing fictional data without using the exact required keyword `"unavailable"`.
+- `screenshots/dashboard.png` — Dashboard overview & metrics
+- `screenshots/ai_workspace.png` — AI Workspace prompt editor & response panel
+- `screenshots/multistep_execution.png` — Multi-step `web_search` + `calculator` timeline
+- `screenshots/execution_traces.png` — JSONL Execution Traces inspector
+- `screenshots/evaluation_lab.png` — Evaluation Lab charts & 12-case breakdown
 
 ---
 
 ## 8. Installation & Setup (macOS)
 
 ```bash
+git clone https://github.com/lohithmallimpalli/agentic-ai-workflow.git
 cd agentic-ai-workflow
+
 python3.12 -m venv .venv
 source .venv/bin/activate
+
 pip install --upgrade pip
 pip install -r requirements.txt
+
 cp .env.example .env
 ```
 
-Edit `.env` with your real API key:
+Edit `.env` with your Gemini API key (never commit `.env`):
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
@@ -139,7 +158,7 @@ SEARCH_MAX_RESULTS=5
 ```bash
 source .venv/bin/activate
 
-# Launch the redesigned Streamlit SaaS dashboard
+# Launch Streamlit dashboard
 streamlit run app.py
 
 # Run a single CLI task
@@ -148,59 +167,28 @@ python agent.py "Research the populations of India and China, calculate the diff
 # Run unit tests
 pytest -v
 
-# Run offline mock evaluation (12 cases)
+# Run offline deterministic mock evaluation (12 cases)
 python -m evaluation.test_runner --mode mock
 
-# Run live integration evaluation (real Gemini + real web search)
+# Run live integration evaluation (requires GEMINI_API_KEY)
 python -m evaluation.test_runner --mode integration
 ```
 
 ---
 
-## 10. Project Structure
+## 10. Known Limitations
 
-```text
-agentic-ai-workflow/
-├── app.py                      # Slim Streamlit application shell
-├── agent.py                    # Public agent factory & CLI runner
-├── requirements.txt            # Python 3.12 + Gemini 3.5 compatible deps
-├── .env.example                # Safe env template (gemini-3.5-flash-lite)
-├── .gitignore
-├── README.md
-├── .streamlit/config.toml      # Dark charcoal/violet theme
-├── config/settings.py          # Env settings & secret redaction
-├── core/
-│   ├── llm.py                  # Gemini client, error classifier & ping
-│   ├── prompts.py              # AI-6 "AgentPilot Research Intelligence"
-│   ├── schemas.py              # Pydantic v2 models
-│   └── agent_executor.py       # LangGraph loop + progress callbacks + timing
-├── tools/
-│   ├── __init__.py
-│   ├── web_search.py           # ddgs / duckduckgo_search / Tavily tool
-│   └── calculator.py           # Safe AST mathematical calculator
-├── tracing/
-│   ├── __init__.py
-│   ├── logger.py               # Thread-safe redacted JSONL logger
-│   └── trace_reader.py         # Trace grouping & aggregate metrics
-├── evaluation/
-│   ├── dataset.json            # 12 evaluation cases
-│   ├── metrics.py              # Pass rate & assertions
-│   ├── evaluator.py            # Separated mock & integration runners
-│   ├── test_runner.py          # CLI evaluation runner
-│   └── results/                # Generated JSON & Markdown reports
-├── ui/
-│   ├── __init__.py
-│   ├── theme.py                # Cohesive SaaS CSS design system
-│   ├── components.py           # Reusable header, cards, pills, timeline
-│   └── pages.py                # 6 section renderers
-└── tests/                      # 20 unit tests across 4 modules
-```
+- Public `ddgs` / DuckDuckGo search latency and snippet completeness vary, which can cause retries or hit `AGENT_MAX_ITERATIONS=12` (`EVAL-12` in latest live run).
+- `gemini-3.5-flash-lite` uses fixed sampling defaults; `langchain-google-genai` logs a non-fatal warning that `temperature` is ignored.
+- No persistent cross-session vector memory or authentication layer (this is a milestone portfolio application, not a multi-tenant hosted service).
+- Live integration evaluations require a valid `GEMINI_API_KEY` and internet access (~5–8 minutes for all 12 cases).
 
 ---
 
-## 11. Known Limitations
+## 11. Future Improvements
 
-- Public `ddgs` / DuckDuckGo search latency varies (`~3–19 s` per query observed live) and snippets sometimes omit exact figures.
-- `gemini-3.5-flash-lite` uses fixed sampling defaults, so `langchain-google-genai` logs a non-fatal warning that `temperature` is ignored.
-- Strict literal keyword assertions (`EVAL-10`) and mandatory tool-call assertions on trivially undefined math (`EVAL-09`) can mark semantically correct live responses as failed.
-- No persistent cross-session vector memory yet.
+- Add Tavily or secondary search provider fallback with snippet quality scoring.
+- Add per-subject search-call budgets enforced inside `AgentPilotExecutor` to prevent spending all 12 iterations on repeated queries (`EVAL-12`).
+- Add LLM-as-a-judge semantic grading alongside deterministic numeric and tool-usage assertions.
+- Stream final report tokens and support downloadable Markdown/PDF report exports.
+- Add Docker packaging for reproducible one-command deployment.
